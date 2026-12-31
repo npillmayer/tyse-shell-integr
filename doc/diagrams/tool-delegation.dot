@@ -1,0 +1,43 @@
+digraph ToolDelegation {
+    graph [bgcolor="#ffffff", pad=0.20, nodesep=0.42, ranksep=0.57,
+           fontname="Helvetica", fontsize=13, fontcolor="#203b54",
+           labelloc=t, labeljust=c, newrank=true]
+    node [shape=box, style="rounded,filled", margin="0.18,0.12",
+          fontname="Helvetica", fontsize=13, fontcolor="#18354b",
+          color="#87a6c4", fillcolor="#eff5fc", penwidth=1.2]
+    edge [fontname="Helvetica", fontsize=11, fontcolor="#314f69",
+          color="#486e93", penwidth=1.35, arrowsize=0.74]
+
+    subgraph cluster_child {
+        graph [label=<<B>Child process · fontfind</B>>, color="#b4cbe0",
+               style=rounded, margin=18]
+        choose [label=<<B>1   Choose a face</B><BR/>Keep the Go values here>]
+        send [label=<<B>2   Delegate the question</B><BR/>Send descriptions and IDs>]
+        check [label=<<B>6   Check the reply</B><BR/>Resolve the ID to a local value>,
+               fillcolor="#e6f5ee", color="#51a38b"]
+        {rank=same; choose; send; check}
+        choose -> send
+        send -> check [style=invis]
+    }
+
+    subgraph cluster_parent {
+        graph [label=<<B>Parent process · tyse-hugo</B>>, color="#b4cbe0",
+               style=rounded, margin=18]
+        dispatch [label=<<B>3   Dispatch the request</B><BR/>Check origin and scope>]
+        policy [label=<<B>4   Consult project policy</B><BR/>Handle or pass to the host>,
+                color="#c79640", fillcolor="#fff3d8"]
+        reply [label=<<B>5   Return one outcome</B><BR/>Match the pending request>,
+               fillcolor="#e6f5ee", color="#51a38b"]
+        {rank=same; dispatch; policy; reply}
+        dispatch -> policy
+        policy -> reply [label=" handled ", color="#23856f"]
+    }
+
+    ui [label=<<B>Host interactor</B><BR/>Console, Rex picker or another parent>,
+        fillcolor="#fff3d8", color="#c79640"]
+    send -> dispatch [label=" request q-17 "]
+    check -> reply [dir=back, color="#23856f", fontcolor="#216454",
+                    label=" reply for q-17 "]
+    policy -> ui [label=" ErrUnhandled only "]
+    reply -> ui [dir=back, label=" outcome ", color="#23856f", fontcolor="#216454"]
+}

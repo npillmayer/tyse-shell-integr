@@ -1,0 +1,47 @@
+digraph DecisionLifetime {
+    graph [bgcolor="#ffffff", pad=0.20, nodesep=0.55, ranksep=0.39,
+           fontname="Helvetica", fontsize=13, fontcolor="#203b54",
+           labelloc=t, labeljust=l, newrank=true]
+    node [shape=box, style="rounded,filled", margin="0.17,0.1",
+          fontname="Helvetica", fontsize=13, fontcolor="#18354b",
+          color="#87a6c4", fillcolor="#eff5fc", penwidth=1.2]
+    edge [fontname="Helvetica", fontsize=11, fontcolor="#314f69",
+          color="#486e93", penwidth=1.2, arrowsize=0.70]
+
+    decision [label=<<B>Which state must survive the question?</B>>,
+              color="#c79640", fillcolor="#fff3d8"]
+
+    subgraph cluster_live {
+        graph [label=<<B>Live · one invocation</B>>, color="#b4cbe0",
+               style=rounded, margin=16]
+        offer [label="Offer a snapshot of the choices"]
+        ask [label="Wait within the operation deadline"]
+        select [label="Check the request and option IDs"]
+        resume [label=<<B>Continue with the chosen face</B>>,
+                fillcolor="#e6f5ee", color="#51a38b"]
+        offer -> ask -> select -> resume
+    }
+    subgraph cluster_deferred {
+        graph [label=<<B>Deferred · two invocations</B>>, color="#b4cbe0",
+               style=rounded, margin=16]
+        plan [label="Retain the plan and return its ID"]
+        review [label="Review after the first command exits",
+                color="#c79640", fillcolor="#fff3d8"]
+        apply [label="Apply that ID and recheck the revision"]
+        commit [label=<<B>Commit the reviewed font set</B>>,
+                fillcolor="#e6f5ee", color="#51a38b"]
+        plan -> review -> apply -> commit
+    }
+    stop [label=<<B>Keep the current selection</B><BR/>Report why the operation stopped>,
+          color="#be847b", fillcolor="#fff0eb"]
+    decision -> offer [label=" local candidates "]
+    decision -> plan [label=" retained candidate "]
+    {rank=same; offer; plan}
+    {rank=same; ask; review}
+    {rank=same; select; apply}
+    {rank=same; resume; commit}
+    select -> stop [label=" invalid or expired ", color="#a46055",
+                    fontcolor="#904c42", style=dashed]
+    apply -> stop [label=" stale or conflicting ", color="#a46055",
+                   fontcolor="#904c42", style=dashed]
+}
