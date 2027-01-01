@@ -13,3 +13,9 @@ JSON-RPC 2.0 delegation. Both formats use the same Go API.
 Run `go test -race ./...` with Go 1.25 or later to exercise the
 [local](tool/interaction_test.go) and [stream](tool/stream/peer_test.go)
 tests, [framing checks](tool/stream/framing_test.go) and runnable examples.
+
+[Experiment R1](experiments/rex/r1/README.md) uses a Rex Lua action to
+choose among fictional fonts. R1.A covers loading and exercising the action.
+[R1.B](experiments/rex/r1/README.md#r1b--run-the-go-caller) connects it to
+`tool.Choose` and tests project preferences, selection and cancellation.
+The Go tests run without Rex.

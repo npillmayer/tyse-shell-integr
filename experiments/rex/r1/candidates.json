@@ -1,0 +1,27 @@
+{
+  "key": "font.body",
+  "text": "Choose the body typeface",
+  "subject": "book",
+  "options": [
+    {
+      "id": "face-1",
+      "label": "Example Serif",
+      "description": "System"
+    },
+    {
+      "id": "face-2",
+      "label": "Example Serif",
+      "description": "Project"
+    },
+    {
+      "id": "face-3",
+      "label": "Libertinus Serif",
+      "description": "System"
+    },
+    {
+      "id": "face-4",
+      "label": "Noto Serif",
+      "description": "Google Fonts"
+    }
+  ]
+}
