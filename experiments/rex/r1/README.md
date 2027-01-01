@@ -187,6 +187,14 @@ A dismissed or timed-out prompt instead produces a normal JSON result.
 
 ## R1.B · Run the Go caller
 
+With no `-client` the command uses the R1.B behaviour below.
+[R2.C](../r2/README.md#r2c-go-delegation) runs this same binary with a
+Lua supervisor and an optional native fallback.
+
+Use `-json` for a machine-readable success result such as
+`{"selected":"face-2"}`. The selection logic and error handling stay the
+same. [R3.A](../r3/README.md) passes this result to a mock Hugo adapter.
+
 Use Go 1.25 or later. Run the commands below in `experiments/rex/r1`.
 [main.go](main.go) embeds the same [four candidates](candidates.json)
 and gives each face a Go function that stands in for opening the font.
@@ -247,9 +255,9 @@ leave `"$r1"` running without cancellation for 45 seconds. Expect a picker
 timeout wrapping `context.DeadlineExceeded`. The CLI has a 60-second timeout
 and Go bounds the process wait with a 65-second context.
 
-Only a question kind the adapter does not handle, such as a confirmation,
-passes on to another handler. Once Rex receives a selection, dismissal,
-timeout, `unavailable`, `busy`, `unsupported` and `failed` all stop the chain.
+An unsupported question kind, such as a confirmation, or an explicit
+`unhandled` decision passes on to another handler. Dismissal, timeout,
+`unavailable`, `busy`, `unsupported` and `failed` all stop the chain.
 The tests cover these outcomes without a client. To compare terminal
 environments, repeat R1.11 from a Rex terminal and an ordinary terminal
 connected to the same server. Record which client displayed the question.

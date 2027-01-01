@@ -5,22 +5,27 @@ particular script and get its project-specific decision? **Yes on Rex
 1.0.1, API revision 31.** We tested on macOS with a disposable Rex
 server and no graphical client.
 
-[receiver.lua](receiver.lua) stands in for a running Hugo adapter. Each
-invocation of `rex api call client.perform` stands in for `fontfind`.
+[receiver.lua](receiver.lua) stands in for a running Hugo adapter. The
+sender simulates `fontfind` using the Rex CLI in A and B and Go in C.
 
 - **R2.A** starts the script without arguments. Its echo counter shows
   whether independent senders reached the same Lua instance.
 - **R2.B** starts it with a private preference such as `prefer=face-2`.
-  The script advertises `tyse.font.select` through `client.keymap`. The
+  The script advertises `tyse.font.select` through `client.keymap`.
+  [font_policy.lua](font_policy.lua) shares the action schema and selection
+  rule with [R3.B](../r3/README.md#r3b-supervised-workflow). The
   sender supplies the [R1 question](../r1/candidates.json). Two receivers
   select different IDs for the two faces labelled **Example Serif**.
+- **[R2.C](#r2c-go-delegation)** runs the R1.B Go caller against these
+  receivers. Run `sh ./check-go.sh` in this directory with Go 1.25 or
+  later, `rex` and `jq` on PATH.
 
 [R1](../r1/README.md) calls a configured Lua action by name. Here we start
 a standalone script with `rex do`, discover its **client ID** and send
-requests to that ID. Leave `init.lua` alone. This experiment needs no
-session, font files, Go code or changes to your regular Rex server.
+requests to that ID. The automated tests need no session, font files or
+changes to your regular Rex server.
 
-## Run the automated tests
+## Run the R2.A and R2.B automated tests
 
 Use a Unix shell, `jq` and the Rex CLI. If Rex.app is installed in
 Applications and `rex` is missing from PATH, run this in each test shell.
@@ -297,6 +302,103 @@ When finished, press Ctrl-C in terminal 1. In terminal 2, run
 `wait "$pid_system"` to let the second receiver finish. Then run
 `wait "$server"` in terminal 1. You can discard the temporary directory.
 
+## R2.C Go delegation
+
+The [Go caller](../r1/main.go) still uses `tool.Choose` to recover the
+original face and its Go-only opener. It checks `-prefer` locally first.
+If that ID is absent, it delegates according to these flags.
+
+| Flags | Where the question goes |
+| --- | --- |
+| No `-client` | The configured R1.A picker, as in R1.B. |
+| `-client ID` | Only that receiver's `tyse.font.select` action. An explicit `unhandled` leaves the caller with `*tool.InputRequired`. |
+| `-client ID -fallback-picker` | The receiver first. Only `{"outcome":"unhandled"}` passes the original question on to the native picker. |
+
+[RexPicker](../r1/picker.go) sends the question through stdin with
+`rex -C ID do tyse.font.select --args - --json`. Only the supervisor call
+receives `-C`. The picker uses `tyse_pick_font` or the name supplied with
+`-action`. Both use the same `-rex` executable and optional `-server` address.
+Directed calls and calls to an explicit server disable automatic server
+startup. With the disposable server and receiver from R2.9 still
+running, try this in terminal 2.
+
+```sh
+go run ../r1 -server "unix://$scratch/server.sock" -client "$project"
+```
+
+Expect `face-2  Example Serif (Project)`. A stale ID, a failed action,
+an invalid answer, dismissal or cancellation stops the chain. The command
+prints only a successful selection to stdout. Unanswered questions and
+failures produce a diagnostic on stderr and exit status 1.
+
+### Run R2.15–R2.26
+
+From `experiments/rex/r2`, choose either level of testing.
+
+- **Offline** — `go test -race -count=1 -v ../r1` runs the [Go delegation
+  cases](../r1/delegation_test.go) and [R1.B regressions](../r1/picker_test.go).
+  A stand-in executable checks the CLI arguments, request contents and
+  invocation order. Run one case with `go test -count=1 -v -run '^TestR2_20' ../r1`.
+- **Live Rex** — `sh ./check-go.sh` runs the Go tests, builds the simulated
+  `fontfind` in a temporary directory, then starts a [private server](test-server.sh)
+  and three unchanged R2.B receivers. [The script](check-go.sh) loads the
+  real R1.A action and replaces only `rex.ui.pick` in the temporary config.
+  The simulated choice is the fourth row, `face-4`. Allow about 20 seconds.
+  The diagnostics for R2.19 and R2.22 are expected. Check for exit status 0.
+
+| Case | Exercise | Expected observation |
+| --- | --- | --- |
+| R2.15 | Target the project receiver | The original `face-2` resource, **Example Serif · Project**. |
+| R2.16 | Target the system receiver | The original `face-1` resource, **Example Serif · System**. |
+| R2.17 | Add `-prefer face-3` | Local success, even with no working Rex executable. |
+| R2.18 | Add `-prefer face-99` | Exactly one supervisor request. |
+| R2.19 | Ask the receiver whose own preference is `face-99` | `*tool.InputRequired` retains the complete selection. The CLI reports `tool: input required for "font.body"`. |
+| R2.20 | Repeat with `-fallback-picker` | One supervisor request and one picker invocation with the same question. |
+| R2.21 | Enable fallback with a matching supervisor preference | Supervisor answers directly. No picker. |
+| R2.22 | Reuse the full client ID after the supervisor has exited | Provider failure. No picker. |
+| R2.23 | Return an unoffered ID | `tool.ErrInvalidAnswer`. No picker. |
+| R2.24 | Send malformed or contradictory replies | `tool.ErrInvalidAnswer`. No picker. |
+| R2.25 | Cancel after the child has read stdin | Go returns `context.Canceled` promptly. No picker. |
+| R2.26 | Omit `-client` and rerun R1.B | The original picker and all R1.B cases still work. |
+
+R2.23–R2.25 use the offline executable so the tests can force bad replies
+and hold a call open. Cancellation stops the local wait. The test makes no
+claim about stopping work already delivered to Lua. The live run prints its
+temporary directory. Inspect `project.log`, `system.log`, `missing.log` and
+`picker.log` before discarding it.
+
+### Try the graphical fallback
+
+Use your regular Rex server with the [R1.A action loaded](../r1/README.md#r11--load-and-discover-the-action)
+and one eligible graphical client. Use two terminals on that server's
+machine in `experiments/rex/r2`. Keep the receiver's log private because
+the script prints request and connection details.
+
+In **terminal 1**, start a supervisor whose preference is absent from the
+fixture. Wait for `listening as tyse-r2-fallback`.
+
+```sh
+rex do ./receiver.lua label=tyse-r2-fallback prefer=face-99 --all --for 10m --fail-fast
+```
+
+In **terminal 2**, save its full client ID and build the caller.
+
+```sh
+client=$(rex client inspect tyse-r2-fallback --json | jq -er '.client.client_id')
+testdir=$(mktemp -d)
+go build -o "$testdir/fontfind" ../r1
+"$testdir/fontfind" -client "${client:?check receiver ID}"
+"$testdir/fontfind" -client "$client" -fallback-picker
+```
+
+The first call reports that input is required. The second should open
+one picker. Select **Example Serif · Project** and expect `face-2  Example
+Serif (Project)`. Repeat the last command and press Escape to check that
+dismissal ends the interaction. Stop the receiver with Ctrl-C in terminal 1
+and repeat the last command with the saved ID. Expect a provider error
+without a prompt. If you loaded the picker just for this test, follow the
+[R1 unload instructions](../r1/README.md#interpret-results-and-unload).
+
 ## What this establishes
 
 The [Rex server API](https://www.superlogical.com/rex/docs/reference/api)
@@ -315,5 +417,6 @@ Rex accepts unknown event names.
 In R2.A the receiver answers unknown actions with `not_supported` and
 rejects a missing or non-string message with `refused`. Neither advances
 the counter. In R2.B Rex itself filters actions and checks the advertised
-schema before delivery. Connecting the actual Go caller remains a separate
-experiment.
+schema before delivery. R2.C uses both the client action and the native
+action through the same Go adapter. The Lua supervisor owns its preferences
+and the Go caller owns its resources throughout.

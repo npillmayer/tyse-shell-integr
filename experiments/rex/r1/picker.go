@@ -15,11 +15,15 @@ import (
 	"github.com/npillmayer/tyse-shell-integr/tool"
 )
 
-// RexPicker adapts the R1.A action to D1. Each selection uses one CLI call.
+// RexPicker calls a configured server action or a running supervisor via rex do.
 type RexPicker struct {
 	Executable string
+	Server     string
+	ClientID   string
 	Action     string
 }
+
+const fontAction = "tyse.font.select"
 
 var (
 	errProvider = errors.New("Rex picker failed")
@@ -49,7 +53,10 @@ func (picker RexPicker) Ask(ctx context.Context, req tool.Request) (tool.Answer,
 	if !ok {
 		return nil, tool.ErrUnhandled
 	}
-	if !actionName.MatchString(picker.Action) {
+	// Only the R2.B client action may contain dots. In particular, never
+	// interpret a .lua file as a configured picker.
+	if (picker.ClientID == "" && !actionName.MatchString(picker.Action)) ||
+		(picker.ClientID != "" && picker.Action != fontAction) {
 		return nil, fmt.Errorf("%w: invalid action name %q", errProvider, picker.Action)
 	}
 
@@ -62,10 +69,22 @@ func (picker RexPicker) Ask(ctx context.Context, req tool.Request) (tool.Answer,
 		return nil, fmt.Errorf("%w: %w", tool.ErrInvalidQuestion, err)
 	}
 
-	// The action waits 45s. Allow the CLI 60s and bound even a stalled CLI.
+	// The native action waits 45s. Bound each CLI call by the caller's
+	// context and an outer deadline, even if the CLI stalls.
 	ctx, cancel := context.WithTimeout(ctx, 65*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, picker.Executable, "--timeout", "60s", "do", picker.Action, "--args", "-", "--json")
+	argv := []string{"--timeout", "60s"}
+	if picker.Server != "" || picker.ClientID != "" {
+		argv = append(argv, "--autostart=false")
+	}
+	if picker.Server != "" {
+		argv = append(argv, "-S", picker.Server)
+	}
+	if picker.ClientID != "" {
+		argv = append(argv, "-C", picker.ClientID)
+	}
+	argv = append(argv, "do", picker.Action, "--args", "-", "--json")
+	cmd := exec.CommandContext(ctx, picker.Executable, argv...)
 	cmd.Stdin = bytes.NewReader(input)
 	cmd.WaitDelay = time.Second
 	output, err := cmd.Output()
@@ -85,9 +104,10 @@ func (picker RexPicker) Ask(ctx context.Context, req tool.Request) (tool.Answer,
 func decodeReply(data []byte) (tool.Answer, error) {
 	var outcome, reason, detail string
 	var answer json.RawMessage
-	if !decodeFields(data, map[string]any{
+	unused := map[string]any{
 		"outcome": &outcome, "answer": &answer, "reason": &reason, "detail": &detail,
-	}) {
+	}
+	if !decodeFields(data, unused) {
 		return nil, tool.ErrInvalidAnswer
 	}
 	if outcome == "answered" {
@@ -102,6 +122,13 @@ func decodeReply(data []byte) (tool.Answer, error) {
 		return nil, tool.ErrInvalidAnswer
 	}
 	switch outcome {
+	case "unhandled":
+		// Only the bare outcome may pass control to another provider.
+		// decodeFields removes every present key, including null values.
+		if unused["reason"] == nil || unused["detail"] == nil {
+			return nil, tool.ErrInvalidAnswer
+		}
+		return nil, tool.ErrUnhandled
 	case "dismissed":
 		return nil, tool.ErrDismissed
 	case "timeout":

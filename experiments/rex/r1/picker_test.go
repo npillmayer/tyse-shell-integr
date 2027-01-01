@@ -33,7 +33,21 @@ func TestMain(m *testing.M) {
 }
 
 func fakeRex(log string) error {
-	want := []string{"--timeout", "60s", "do", "tyse_pick_font", "--args", "-", "--json"}
+	want := []string{"--timeout", "60s"}
+	server := os.Getenv("TYSE_R2_TEST_SERVER")
+	directed := slices.Contains(os.Args, "-C")
+	if server != "" || directed {
+		want = append(want, "--autostart=false")
+	}
+	if server != "" {
+		want = append(want, "-S", server)
+	}
+	route, action, reply := "P", "tyse_pick_font", os.Getenv("TYSE_R1_TEST_REPLY")
+	if directed {
+		want = append(want, "-C", testClient)
+		route, action, reply = "S", "tyse.font.select", os.Getenv("TYSE_R2_TEST_REPLY")
+	}
+	want = append(want, "do", action, "--args", "-", "--json")
 	if len(os.Args) == len(want)+1 && os.Args[4] == "tyse_missing_r1" {
 		fmt.Println(projectReply) // Even plausible stdout is invalid on failure.
 		return errors.New("unknown action tyse_missing_r1")
@@ -51,12 +65,12 @@ func fakeRex(log string) error {
 		return fmt.Errorf("unexpected selection %s", input)
 	}
 
-	// One byte per request, written only after consuming stdin.
+	// One byte per request (supervisor or picker), after consuming stdin.
 	f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
-	_, err = f.WriteString("x")
+	_, err = f.WriteString(route)
 	if closeErr := f.Close(); closeErr != nil {
 		return closeErr
 	}
@@ -64,7 +78,10 @@ func fakeRex(log string) error {
 		return err
 	}
 
-	reply := os.Getenv("TYSE_R1_TEST_REPLY")
+	if reply == "disconnected" {
+		fmt.Println(`{"outcome":"unhandled"}`) // Nonzero exit must win.
+		return errors.New("client not found")
+	}
 	if reply == "wait" {
 		time.Sleep(15 * time.Second)
 		return errors.New("test CLI was never cancelled")
@@ -86,13 +103,18 @@ func testPicker(t *testing.T, reply string) RexPicker {
 	return RexPicker{Executable: exe, Action: "tyse_pick_font"}
 }
 
-func calls(t *testing.T) int {
+func callOrder(t *testing.T) string {
 	t.Helper()
 	b, err := os.ReadFile(os.Getenv("TYSE_R1_TEST_CALLS"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
 	}
-	return len(b)
+	return string(b)
+}
+
+func calls(t *testing.T) int {
+	t.Helper()
+	return len(callOrder(t))
 }
 
 func fixture(t *testing.T) (tool.Prompt, []*face) {
@@ -191,8 +213,12 @@ func TestR1_16InvalidAnswer(t *testing.T) {
 }
 
 func TestR1_17CancelWhileWaiting(t *testing.T) {
+	checkCancellation(t, testPicker(t, "wait"))
+}
+
+func checkCancellation(t *testing.T, picker tool.Interactor) {
+	t.Helper()
 	prompt, faces := fixture(t)
-	picker := testPicker(t, "wait")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
