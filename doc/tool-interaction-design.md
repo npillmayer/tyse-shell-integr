@@ -2,8 +2,10 @@
 
 **Status** · Design proposal for `tyse-shell-integr` · 31 December 2026
 
-The Go API, wire messages and integrations are sketches for review.
-Implementation and experiments await separate approval.
+Experiment [D1](#experiment-plan) implements local interaction in
+[`tool`](../tool). [D2](#d2-results) experiments with delegation over a
+duplex stream in [`tool/stream`](../tool/stream). The broader Go API,
+process integration and Rex support remain sketches for review.
 
 Suppose a font search finds two suitable faces. In a terminal, the author can
 choose one by number. Under a build supervisor, the project may already contain
@@ -17,8 +19,8 @@ the work without gaining the power to answer questions.
 
 **Design direction.** Treat interaction as a first-class concern in a
 general-purpose Go library under this repository. Rex is the first
-integrated environment we want to support. The working package name is `tool`.
-Names, signatures, transports and the module path remain open. Keep the
+integrated environment we want to support. The package name is `tool`.
+Names, signatures and transports remain experimental. Keep the
 experiment in this repository under one module. Extraction can wait until
 experience with multiple consumers makes the boundary clear.
 
@@ -83,7 +85,7 @@ and graphics rendering can evolve independently.
 
 ## Go API sketch
 
-The examples use `tool` as shorthand for a possible import such as
+The examples use `tool` as shorthand for
 `github.com/npillmayer/tyse-shell-integr/tool`. Signatures omit bodies, private
 fields and some supporting types. Examples show call sites in the respective
 tools. Names such as `findCandidates`, `describeChanges` and `resourceID` stand
@@ -777,7 +779,14 @@ handler responded, the chosen ID, the returned Go value and the event order.
 The test should fail on an unexpected second prompt. This isolates delegation
 from actual fonts, Hugo versions, downloads and Rex configuration.
 
-A future test could express the intended contract like this.
+**D1 implementation.** The [tests](../tool/interaction_test.go) and
+[runnable examples](../tool/example_test.go) use `Choose` and `Confirm`
+with an `Interactor` directly. Run `go test ./tool` from the repository root.
+An exhausted `Chain` returns `(nil, ErrUnhandled)` so an enclosing chain can
+keep looking. Only `Choose` and `Confirm` turn exhaustion into `*InputRequired`.
+An interactor that returns `*InputRequired` itself stops delegation immediately.
+
+A future test with a full host could express the intended contract like this.
 
 ```go
 h := tooltest.NewHost()
@@ -789,6 +798,45 @@ h.ExpectQuestion(t, "font.body")
 h.ExpectSuccess(t)
 // Also verify err, the original face-2 resource and no extra questions.
 ```
+
+### D2 results
+
+The [peer](../tool/stream/peer.go) implements D1's `Interactor`. Each end
+of a `net.Pipe` can ask and answer questions concurrently. An incoming
+question goes directly to the local interactor's `Ask`. The [examples](../tool/stream/example_test.go)
+show how this preserves local fallback after a remote policy passes, while
+an explicit No or a deferred decision ends the chain.
+
+Both formats passed the same 21 scenarios in the [delegation tests](../tool/stream/peer_test.go)
+and [wire tests](../tool/stream/framing_test.go), including a reverse question
+while the original call was waiting. The formats share request tracking,
+validation, bounded I/O and shutdown. The [plain JSON](../tool/stream/plainjson.go)
+and [JSON-RPC](../tool/stream/jsonrpc.go) codecs handle the envelope and
+error representation.
+
+The [codec benchmark](../tool/stream/codec_test.go) measured these frame sizes
+in bytes, including one newline per frame and using request ID `q-1`.
+
+| Exchange | Plain request | Plain reply | RPC request | RPC reply |
+| --- | ---: | ---: | ---: | ---: |
+| Decline a font download | 126 | 78 | 167 | 90 |
+| Select one of two faces | 263 | 80 | 304 | 92 |
+
+Run `go test -race ./...` and `go test ./tool/stream -run '^$' -bench=BenchmarkCodec`
+from the repository root. Both exchanges cost 53 additional bytes with
+JSON-RPC. Keep both formats available for the process experiment.
+
+**Scope.** Both peers choose the format in advance. D2 supports one JSON
+object per line, string IDs, two question kinds and a single RPC method,
+`interaction.ask`. It omits the proposed operation and origin fields.
+Each peer allows 8 requests in each direction, 64 options per selection
+and 64 KiB per frame before the newline. Invalid answers fail their own
+call. Malformed frames, incompatible envelopes and oversized incoming
+frames close the connection and release pending callers.
+
+Canceling a Go context ends the local wait. A late reply is ignored.
+The remote handler can still be waiting until it answers or the link closes.
+Per-request cancellation messages remain a separate experiment.
 
 ### Delegation series
 
