@@ -1,6 +1,8 @@
 # TySE Shell Integration
 
-… targeting Rex as a first candidate
+Start with [Orchestrating the TySE toolchain](doc/toolchain-design.md).
+It explains how the tools cooperate in a shell, what an optional Rex
+workspace can add and what the experiments established.
 
 The [interaction design](doc/tool-interaction-design.md) describes how tools
 can delegate questions to their callers. Experiment D1 implements local

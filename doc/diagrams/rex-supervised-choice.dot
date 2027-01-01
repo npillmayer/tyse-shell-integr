@@ -1,0 +1,59 @@
+digraph SupervisedChoice {
+    graph [bgcolor="white", pad=0.2, nodesep=0.54, ranksep=0.38, splines=polyline]
+    node [shape=box, style="rounded,filled", margin="0.16,0.11",
+          fontname="Helvetica", fontsize=14, fontcolor="#18354b",
+          color="#87a6c4", fillcolor="#eff5fc", penwidth=1.3]
+    edge [fontname="Helvetica", fontsize=12, fontcolor="#314f69",
+          color="#486e93", penwidth=1.5, arrowsize=0.76]
+
+    { rank=same
+      node [fillcolor="#203b54", color="#203b54", fontcolor="white"]
+      lua [label=<<B>Lua workflow</B>>, group=parent, width=2.7]
+      channel [label=<<B>Communication</B>>, group=router, width=2.1]
+      go [label=<<B>Go fontfind fixture</B>>, group=child, width=2.7]
+      lua -> channel -> go [style=invis, weight=30]
+    }
+
+    node [group=parent, width=2.7]
+    setup [label=<<B>1   Prepare the book</B><BR/>Keep face-2 in Lua>]
+    start [label=<<B>2   Start the child</B><BR/>Pass server and client ID>]
+    decide [label=<<B>3   Consult the plan</B><BR/>Check the offered IDs>,
+            fillcolor="#fff3d8", color="#c79640"]
+    reply [label=<<B>4   Reply on this connection</B><BR/>Select face-2>, color="#40907d", fillcolor="#e6f5ee"]
+    finish [label=<<B>5   Finish the book</B><BR/>Use the child's result>, color="#40907d", fillcolor="#e6f5ee"]
+
+    node [group=router, width=2.1, fillcolor="#f2f2f7", color="#adb4c7"]
+    register [label="Register with Rex\nand find the client ID"]
+    launch [shape=plaintext, style="", label="rex.exec.start", fontsize=12]
+    request [label="Rex routes the call\nto that client"]
+    match [label="Rex matches the\nreply by call ID"]
+    result [shape=plaintext, style="", label="stdout\n{\"selected\":\"face-2\"}",
+            fontcolor="#216454", fontsize=12]
+
+    node [group=child, width=2.7, fillcolor="#eff5fc", color="#87a6c4"]
+    keep [label="Keep the original Go values"]
+    ask [label=<<B>Ask tyse.font.select</B><BR/>Send descriptions and IDs>,
+         fillcolor="#fff3d8", color="#c79640"]
+    use [label="Validate the ID and recover\nthe original face"]
+    emit [label="Write the chosen ID and exit", color="#40907d", fillcolor="#e6f5ee"]
+
+    {rank=same; setup; register}
+    {rank=same; start; launch; keep}
+    {rank=same; decide; request; ask}
+    {rank=same; reply; match; use}
+    {rank=same; finish; result; emit}
+
+    lua -> setup [style=invis]
+    channel -> register -> launch -> request -> match -> result [style=invis, weight=30]
+    go -> keep [style=invis]
+    setup -> start -> decide -> reply -> finish [color="#a5bace", weight=10]
+    keep -> ask -> use -> emit [color="#a5bace", weight=10]
+
+    setup -> register [dir=both]
+    start -> launch [dir=none]
+    launch -> keep
+    decide -> request -> ask [dir=back, color="#ac7822"]
+    reply -> match -> use [color="#23856f"]
+    finish -> result [dir=back, color="#23856f"]
+    result -> emit [dir=none, color="#23856f"]
+}

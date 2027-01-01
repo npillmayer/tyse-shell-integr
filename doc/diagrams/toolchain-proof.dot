@@ -1,0 +1,39 @@
+digraph Proof {
+    graph [bgcolor="white", pad=0.2, nodesep=0.42, ranksep=0.53, splines=polyline]
+    node [shape=box, style="rounded,filled", margin="0.18,0.12",
+          fontname="Helvetica", fontsize=14, fontcolor="#18354b",
+          color="#87a6c4", fillcolor="#eff5fc", penwidth=1.3]
+    edge [fontname="Helvetica", fontsize=12, fontcolor="#314f69",
+          color="#486e93", penwidth=1.4, arrowsize=0.76]
+
+    hugo [label=<<B>Hugo</B><BR/>Manuscript and print styles>]
+    fonts [label=<<B>fontfind</B><BR/>Resolve the requested faces>]
+    accept [label=<<B>Font review</B><BR/>Accept a specific set>,
+            fillcolor="#fff3d8", color="#c79640"]
+    {rank=same; hugo; fonts; accept}
+    fonts -> accept [label=" plan "]
+
+    prepare [label=<<B>tyse-hugo</B><BR/>Assemble a prepared project>]
+    render [label=<<B>TySE</B><BR/>Lay out pages and write PDF>]
+    commit [label=<<B>tyse-hugo</B><BR/>Check PDF with qpdf<BR/>and check build freshness>]
+    {rank=same; prepare; render; commit}
+    hugo -> prepare [label=" HTML and CSS "]
+    accept -> prepare [label=" reuse approved bytes "]
+    prepare -> render [label=" inputs "]
+    render -> commit [label=" candidate "]
+
+    attempt [label=<<B>Latest build attempt</B><BR/>Outcome and diagnostics>,
+             color="#c79640", fillcolor="#fff3d8"]
+    pdf [label=<<B>Selected proof</B><BR/>Last committed PDF revision>,
+         color="#40907d", fillcolor="#e6f5ee"]
+    {rank=same; attempt; pdf}
+    prepare -> attempt [label=" failure ", style=dashed, color="#a46055"]
+    render -> attempt [label=" failure ", style=dashed, color="#a46055"]
+    commit -> attempt [label=" outcome "]
+    commit -> pdf [label=" only on success ", color="#23856f", fontcolor="#216454"]
+
+    preview [label=<<B>tyse-hugo serve</B><BR/>Show build status beside the proof in a browser>,
+             color="#40907d", fillcolor="#e6f5ee"]
+    attempt -> preview [label=" current state "]
+    pdf -> preview [label=" committed bytes ", color="#23856f", fontcolor="#216454"]
+}
