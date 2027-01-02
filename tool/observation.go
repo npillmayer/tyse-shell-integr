@@ -32,9 +32,22 @@ func MultiObserver(observers ...Observer) Observer {
 	})
 }
 
-// Event is a [Started], [PhaseChanged], [Progress] or [Finished] value.
-// An observer may retain these values after Observe returns.
-type Event interface {
+// OperationID identifies one observed execution within this process.
+// Zero means no operation. Treat nonzero IDs as opaque.
+type OperationID uint64
+
+// Event pairs one observation with its position in the operation tree.
+// An observer may retain the value after Observe returns.
+type Event struct {
+	Operation OperationID // operation that emitted this event
+	Parent    OperationID // immediate parent, or zero for a root
+	Sequence  uint64      // consecutive within Operation, starting at 1
+	Payload   EventData
+}
+
+// EventData is a [Started], [PhaseChanged], [Progress], [Diagnostic],
+// [Published], [Ready] or [Finished] value.
+type EventData interface {
 	isEvent()
 }
 

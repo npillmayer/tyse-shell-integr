@@ -11,7 +11,7 @@ import (
 // A command can direct these messages to stderr to keep stdout for results.
 func ExampleObserverFunc() {
 	console := tool.ObserverFunc(func(event tool.Event) {
-		switch e := event.(type) {
+		switch e := event.Payload.(type) {
 		case tool.PhaseChanged:
 			fmt.Println(e.Message)
 		case tool.Progress:
@@ -46,7 +46,7 @@ func ExampleMultiObserver() {
 	})
 	var painted int64
 	track := tool.ObserverFunc(func(event tool.Event) {
-		if p, ok := event.(tool.Progress); ok && p.Phase == "paint" {
+		if p, ok := event.Payload.(tool.Progress); ok && p.Phase == "paint" {
 			painted = p.Done
 		}
 	})
@@ -83,7 +83,7 @@ func ExampleOperation() {
 
 	var phases []string
 	observer := tool.ObserverFunc(func(event tool.Event) {
-		switch e := event.(type) {
+		switch e := event.Payload.(type) {
 		case tool.PhaseChanged:
 			phases = append(phases, e.Key)
 		case tool.Finished:

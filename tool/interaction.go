@@ -1,6 +1,8 @@
 // Package tool lets callers observe work and supply answers to questions.
-// Use [Start] with an optional [Observer] to report phases, progress and
-// completion. Use [MultiObserver] to share events with several observers.
+// Use [Start] and [Operation.Child] with an optional [Observer] to report
+// phases, progress, diagnostics, published artifacts and service readiness.
+// Each [Event] identifies the operation and its parent. Use [MultiObserver]
+// to share events with several observers.
 //
 // For [Choose] and [Confirm], supply an [Interactor] directly, combine policies
 // and a user interface with [Chain], or pass nil to surface [InputRequired].

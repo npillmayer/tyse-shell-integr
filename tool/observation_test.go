@@ -17,10 +17,15 @@ func (log *eventLog) Observe(event tool.Event) {
 	*log = append(*log, event)
 }
 
-func (log eventLog) check(t *testing.T, want ...tool.Event) {
+func (log eventLog) check(t *testing.T, want ...tool.EventData) {
 	t.Helper()
-	if !slices.Equal([]tool.Event(log), want) {
-		t.Fatalf("events = %#v, want %#v", log, want)
+	if len(log) != len(want) {
+		t.Fatalf("got %d events, want %d: %#v", len(log), len(want), log)
+	}
+	for i, event := range log {
+		if event.Payload != want[i] {
+			t.Fatalf("event %d = %#v, want %#v", i, event.Payload, want[i])
+		}
 	}
 }
 
@@ -28,8 +33,11 @@ var errNoPages = errors.New("pagination produced no pages")
 
 // A tiny file render. Only a successful write returns the page count.
 // The observer sees completed work even when publication fails.
-func renderProof(ctx context.Context, observer tool.Observer, pages int, writeErr error) (written int, err error) {
-	op := tool.Start(observer, "typeset")
+func renderProof(ctx context.Context, observer tool.Observer, pages int, writeErr error) (int, error) {
+	return renderPages(ctx, tool.Start(observer, "typeset"), pages, writeErr)
+}
+
+func renderPages(ctx context.Context, op *tool.Operation, pages int, writeErr error) (written int, err error) {
 	defer func() { op.Finish(err) }()
 
 	op.Phase("paginate", "Computing page layout")
@@ -192,7 +200,9 @@ func TestMultiObserver(t *testing.T) {
 
 		first.check(t, tool.Started{Name: "find"}, tool.Progress{Done: 2, Unit: "catalogs"},
 			tool.Finished{Outcome: tool.Succeeded})
-		second.check(t, first...)
+		if !slices.Equal(first, second) {
+			t.Fatalf("observers disagree: %#v and %#v", first, second)
+		}
 		if !slices.Equal(calls, []string{"A", "B", "A", "B", "A", "B"}) {
 			t.Fatalf("observer calls = %v", calls)
 		}
@@ -233,7 +243,7 @@ func TestOperationFinish(t *testing.T) {
 			if got != want || err != wantErr {
 				t.Fatalf("observed = (%d, %v), unobserved = (%d, %v)", got, err, want, wantErr)
 			}
-			if len(log) == 0 || log[len(log)-1] != (tool.Finished{Outcome: tc.outcome}) {
+			if len(log) == 0 || log[len(log)-1].Payload != (tool.Finished{Outcome: tc.outcome}) {
 				t.Fatalf("expected outcome %v for %v, got %v", tc.outcome, tc.writeErr, log)
 			}
 		}
